@@ -1,0 +1,28 @@
+# Keeps the Supabase database from being paused (the free plan pauses a project after about a week unused).
+# Runs every Monday and Thursday, and can be run by hand: GitHub → Actions → Keep the database awake → Run workflow.
+# It also writes the date into last_ping.txt, so GitHub sees activity and never switches this schedule off.
+name: Keep the database awake
+on:
+  schedule:
+    - cron: "17 9 * * 1,4"
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Ping the database
+        run: |
+          curl -fsS -X POST "https://yrvpqefhodorcjdttekb.supabase.co/rest/v1/rpc/keepalive" \
+            -H "apikey: sb_publishable_v_QyJkOdWIjD8SGzCc_cRg_e6WWfBxV" \
+            -H "Content-Type: application/json" -d '{}'
+      - name: Record the date
+        run: |
+          date -u +"%Y-%m-%d %H:%M UTC" > last_ping.txt
+          git config user.name "keep-awake"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add last_ping.txt
+          git commit -m "Keep-awake ping" || true
+          git push
