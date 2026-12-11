@@ -105,24 +105,26 @@ function renderNext(){
  nextRows(a,upcoming(pid).sort((x,y)=>x.date<y.date?-1:1).slice(0,4),false);
 }
 function renderStrip(){
- const S=$('strip');if(view.kind!=='project'||!P())return;const W=S.clientWidth;if(!W)return;const pid=view.pid;
+ const S=$('strip');const home=view.kind==='home';if(!home&&(view.kind!=='project'||!P()))return;const W=S.clientWidth;if(!W)return;const pid=view.pid;
+ const pids=home?projects.filter(live_).map(p=>p.id):[pid];const allD=()=>pids.flatMap(id=>list(id,'dates').map(x=>({...x,_p:id})));
  const t=today();const start=new Date(t.getFullYear(),t.getMonth(),1);
  const minEnd=new Date(start.getFullYear(),start.getMonth()+12,1),cap=new Date(start.getFullYear(),start.getMonth()+26,1);
- const dated=list(pid,'dates').filter(x=>pd(x.date));
+ const dated=allD().filter(x=>pd(x.date));
  let last=minEnd;for(const x of dated){const d=pd(x.date);if(d<cap&&d>=last)last=new Date(d.getFullYear(),d.getMonth()+1,1)}
  const end=last;const span=end-start;const X=d=>Math.round((d-start)/span*(W-8))+4;
  let h='';
  for(let d=new Date(start);d<end;d.setMonth(d.getMonth()+1)){const x=X(d);const mid=X(new Date(d.getFullYear(),d.getMonth(),15));h+=`<div class="tick" style="left:${x}px"></div>`;if(W>=700||d.getMonth()%2===0)h+=`<div class="mon" style="left:${mid}px">${MON[d.getMonth()]}${d.getMonth()===0||+d===+start?' '+String(d.getFullYear()).slice(2):''}</div>`}
  h+=`<div class="axis"></div>`;
- const its=dated.filter(x=>{const d=pd(x.date);return d>=start&&d<end&&(!strand||x.strand===strand)}).sort((a,b)=>a.date<b.date?-1:1);
+ const its=dated.filter(x=>{const d=pd(x.date);return d>=start&&d<end&&(home||!strand||x.strand===strand)}).sort((a,b)=>a.date<b.date?-1:1);
  const lanes=[];const TOP=i=>58+i*42;
- its.forEach(it=>{const x=X(pd(it.date));const lab=it.label.length>30?it.label.slice(0,28)+'…':it.label;const sub=it.approx||fmt(it.date).slice(4);const w=Math.max(lab.length*7.6,sub.length*7)+14;const left=Math.min(Math.max(x-6,0),Math.max(0,W-w));let l=lanes.findIndex(e=>e<left);if(l<0)l=lanes.length;lanes[l]=left+w+8;
-  h+=`<div class="lead" style="left:${x}px;top:40px;height:${TOP(l)-40}px"></div><div class="mk ${esc(it.kind)}" style="left:${x}px" title="${esc(it.label)}"></div><div class="lab ${esc(it.kind)}" style="left:${left}px;top:${TOP(l)}px"><b>${esc(lab)}</b><span>${esc(sub)}</span></div>`});
+ its.forEach(it=>{const x=X(pd(it.date));const lab=it.label.length>30?it.label.slice(0,28)+'…':it.label;const sub=(home?short(proj(it._p))+' · ':'')+(it.approx||fmt(it.date).slice(4));const pcs=home?` style="--pc:${esc(color(proj(it._p)))}"`:'';const w=Math.max(lab.length*7.6,sub.length*7)+14;const left=Math.min(Math.max(x-6,0),Math.max(0,W-w));let l=lanes.findIndex(e=>e<left);if(l<0)l=lanes.length;lanes[l]=left+w+8;
+  h+=`<div class="lead" style="left:${x}px;top:40px;height:${TOP(l)-40}px"></div><div class="mk ${esc(it.kind)}${home?' pcol':''}" style="left:${x}px;${home?'--pc:'+esc(color(proj(it._p))):''}" title="${esc(it.label)}"></div>${home?`<a href="#/p/${esc(it._p)}/dates"`:'<div'} class="lab ${esc(it.kind)}" style="left:${left}px;top:${TOP(l)}px"><b>${home?`<i class="pdot"${pcs}></i>`:''}${esc(lab)}</b><span>${esc(sub)}</span>${home?'</a>':'</div>'}`});
  h+=`<div class="now" style="left:${X(t)}px"><span>Today</span></div>`;
  if(!its.length)h+=`<div style="position:absolute;top:58px;left:0;color:var(--mut);font-size:14px">No dates on the timeline yet.</div>`;
  S.style.height=(TOP(Math.max(lanes.length,1))+16)+'px';S.innerHTML=h;
- const later=dated.filter(x=>pd(x.date)>=end&&(!strand||x.strand===strand)).sort((a,b)=>a.date<b.date?-1:1);
- $('later').textContent=later.length?'Then: '+later.map(x=>`${x.label} (${x.approx||fmt(x.date)})`).join(' · '):'';
+ const later=dated.filter(x=>pd(x.date)>=end&&(home||!strand||x.strand===strand)).sort((a,b)=>a.date<b.date?-1:1);
+ $('later').textContent=later.length?'Then: '+later.map(x=>`${home?'['+short(proj(x._p))+'] ':''}${x.label} (${x.approx||fmt(x.date)})`).join(' · '):'';
+ if(home)return;
  $('vlist').innerHTML='<div class="nx">'+sorted(pid,'dates').filter(x=>{const e=pd(x.end)||pd(x.date);return e&&e>=t&&(!strand||x.strand===strand)}).map(x=>`<div class="d ${x.kind==='deadline'?'hot':''}">${esc(x.approx||fmt(x.date))}</div><div>${esc(x.label)}</div>`).join('')+'</div>';
 }
 
@@ -133,7 +135,7 @@ function renderHome(){
  for(const p of vis){for(const a of list(p.id,'actions'))if(a.status!=='done')acts.push({...a,_p:p.id});for(const d of upcoming(p.id))dts.push({...d,_p:p.id})}
  acts.sort((x,y)=>(x.due||'9999')<(y.due||'9999')?-1:1);dts.sort((x,y)=>x.date<y.date?-1:1);
  $('nxah').textContent='Next actions, all projects';$('nxdh').textContent='Coming dates, all projects';
- nextRows(acts.slice(0,8),dts.slice(0,6),true);
+ nextRows(acts.slice(0,8),dts.slice(0,6),true);renderStrip();
  const card=p=>{const a=list(p.id,'actions').filter(x=>x.status!=='done');const hot=a.filter(x=>{const n=days(x.due);return n!=null&&n<=7}).length;
   const nd=upcoming(p.id).sort((x,y)=>x.date<y.date?-1:1)[0];const mm=pmembers(p.id);
   return`<div class="card" style="--pc:${esc(color(p))}"><h3><a href="#/p/${esc(p.id)}">${esc(p.name)}</a></h3>${pd_(p).description?`<p>${esc(pd_(p).description)}</p>`:''}<div class="nums">${a.length} open action${a.length===1?'':'s'}${hot?` · <span class="hot">${hot} due within a week</span>`:''}</div>${nd?`<p>Next date: ${esc(nd.label)} (${esc(nd.approx||fmt(nd.date))})</p>`:''}<p>${mm.length?`Shared with ${mm.length} ${mm.length===1?'person':'people'}`:'Only you (no one else added yet)'}</p></div>`};
